@@ -1,0 +1,461 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Transaction {
+  id             String    @id @default(cuid())
+  type           String
+  description    String
+  amount         Float
+  category       String
+  notes          String?
+  date           DateTime
+  businessUnit   String?
+  isPaid         Boolean   @default(false)
+  dueDate        DateTime?
+  counterparty   String?
+  currency       String    @default("TZS")
+  originalAmount Float?
+  exchangeRate   Float?
+  receiptUrl     String?
+  receiptNote    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([type])
+  @@index([date])
+  @@index([type, date])
+  @@index([type, isPaid])
+  @@index([category])
+}
+
+model InventoryItem {
+  id                 String              @id @default(cuid())
+  name               String
+  sku                String?             @unique
+  category           String
+  businessUnit       String?
+  costPrice          Float
+  sellPrice          Float
+  quantity           Int                 @default(0)
+  reorderLevel       Int                 @default(10)
+  unit               String              @default("pcs")
+  sellingUnits       Json                @default("[]")
+  supplier           String?
+  notes              String?
+  movements          InventoryMovement[]
+  invoiceItems       InvoiceItem[]
+  quotationItems     QuotationItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+  supplierPrices     SupplierPrice[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([category])
+  @@index([quantity])
+}
+
+model InventoryMovement {
+  id        String        @id @default(cuid())
+  item      InventoryItem @relation(fields: [itemId], references: [id])
+  itemId    String
+  type      String
+  quantity  Int
+  reason    String?
+  unitCost  Float?
+  notes     String?
+  date      DateTime      @default(now())
+  createdAt DateTime      @default(now())
+
+  @@index([itemId, date])
+}
+
+model TelegramConfig {
+  id        String   @id @default(cuid())
+  chatId    String   @unique
+  botToken  String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model AIReport {
+  id        String   @id @default(cuid())
+  type      String
+  content   String   @db.Text
+  period    String?
+  createdAt DateTime @default(now())
+}
+
+model Customer {
+  id                String      @id @default(cuid())
+  name              String
+  phone             String?
+  email             String?
+  address           String?
+  type              String      @default("retail")
+  creditLimit       Float       @default(0)
+  currentBalance    Float       @default(0)
+  totalOrders       Int         @default(0)
+  onTimePayments    Int         @default(0)
+  latePayments      Int         @default(0)
+  defaultedPayments Int         @default(0)
+  totalRevenue      Float       @default(0)
+  credibilityScore  Float       @default(50)
+  riskLevel         String      @default("medium")
+  notes             String?
+  invoices          Invoice[]
+  quotations        Quotation[]
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+}
+
+model Supplier {
+  id             String          @id @default(cuid())
+  name           String
+  phone          String?
+  email          String?
+  address        String?
+  paymentTerms   String          @default("cash")
+  currentBalance Float           @default(0)
+  notes          String?
+  purchaseOrders PurchaseOrder[]
+  supplierPrices SupplierPrice[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model Invoice {
+  id           String           @id @default(cuid())
+  number       String           @unique
+  customer     Customer?        @relation(fields: [customerId], references: [id])
+  customerId   String?
+  customerName String
+  status       String           @default("draft")
+  issueDate    DateTime         @default(now())
+  dueDate      DateTime?
+  subtotal     Float            @default(0)
+  taxRate      Float            @default(0)
+  taxAmount    Float            @default(0)
+  discount     Float            @default(0)
+  total        Float            @default(0)
+  amountPaid   Float            @default(0)
+  notes        String?
+  items        InvoiceItem[]
+  payments     InvoicePayment[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([customerId])
+  @@index([status])
+  @@index([issueDate])
+  @@index([dueDate])
+}
+
+model InvoiceItem {
+  id              String         @id @default(cuid())
+  invoice         Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId       String
+  description     String
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
+  inventoryItemId String?
+  quantity        Float
+  unitPrice       Float
+  total           Float
+  createdAt       DateTime       @default(now())
+}
+
+model InvoicePayment {
+  id        String   @id @default(cuid())
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId String
+  amount    Float
+  method    String   @default("cash")
+  reference String?
+  date      DateTime @default(now())
+  notes     String?
+  createdAt DateTime @default(now())
+}
+
+model Quotation {
+  id                   String          @id @default(cuid())
+  number               String          @unique
+  customer             Customer?       @relation(fields: [customerId], references: [id])
+  customerId           String?
+  customerName         String
+  status               String          @default("draft")
+  issueDate            DateTime        @default(now())
+  validUntil           DateTime?
+  subtotal             Float           @default(0)
+  taxRate              Float           @default(0)
+  taxAmount            Float           @default(0)
+  discount             Float           @default(0)
+  total                Float           @default(0)
+  notes                String?
+  convertedToInvoiceId String?
+  items                QuotationItem[]
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+}
+
+model QuotationItem {
+  id              String         @id @default(cuid())
+  quotation       Quotation      @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  quotationId     String
+  description     String
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
+  inventoryItemId String?
+  quantity        Float
+  unitPrice       Float
+  total           Float
+  createdAt       DateTime       @default(now())
+}
+
+model PurchaseOrder {
+  id           String              @id @default(cuid())
+  number       String              @unique
+  supplier     Supplier?           @relation(fields: [supplierId], references: [id])
+  supplierId   String?
+  supplierName String
+  status       String              @default("draft")
+  orderDate    DateTime            @default(now())
+  expectedDate DateTime?
+  subtotal     Float               @default(0)
+  taxAmount    Float               @default(0)
+  total        Float               @default(0)
+  amountPaid   Float               @default(0)
+  notes        String?
+  items        PurchaseOrderItem[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+}
+
+model PurchaseOrderItem {
+  id              String         @id @default(cuid())
+  purchaseOrder   PurchaseOrder  @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  purchaseOrderId String
+  description     String
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
+  inventoryItemId String?
+  quantity        Float
+  unitCost        Float
+  receivedQty     Float          @default(0)
+  total           Float
+  createdAt       DateTime       @default(now())
+}
+
+model Budget {
+  id        String   @id @default(cuid())
+  name      String
+  category  String
+  amount    Float
+  period    String   @default("monthly")
+  startDate DateTime
+  endDate   DateTime
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model StaffUser {
+  id               String        @id @default(cuid())
+  name             String
+  email            String        @unique
+  pin              String
+  role             String        @default("cashier")
+  active           Boolean       @default(true)
+  lastLogin        DateTime?
+  sessions         UserSession[]
+  // ── Messaging relations ──────────────────────────
+  sentMessages     Message[]     @relation("SentMessages")
+  receivedMessages Message[]     @relation("ReceivedMessages")
+  reactions        Reaction[]
+  // ────────────────────────────────────────────────
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model Notification {
+  id             String   @id @default(cuid())
+  type           String
+  title          String
+  message        String
+  data           Json?
+  read           Boolean  @default(false)
+  sentToTelegram Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  @@index([read])
+  @@index([createdAt])
+}
+
+model Receipt {
+  id            String   @id @default(cuid())
+  number        String   @unique
+  transactionId String?
+  customerId    String?
+  customerName  String?
+  items         Json     @default("[]")
+  subtotal      Float    @default(0)
+  tax           Float    @default(0)
+  discount      Float    @default(0)
+  total         Float
+  paymentMethod String   @default("cash")
+  notes         String?
+  createdAt     DateTime @default(now())
+}
+
+model SalesTarget {
+  id           String   @id @default(cuid())
+  name         String
+  businessUnit String?
+  targetAmount Float
+  period       String   @default("monthly")
+  startDate    DateTime
+  endDate      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SupplierPrice {
+  id              String         @id @default(cuid())
+  supplierId      String
+  supplier        Supplier       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  inventoryItemId String?
+  inventoryItem   InventoryItem? @relation(fields: [inventoryItemId], references: [id])
+  itemName        String
+  unitCost        Float
+  minOrderQty     Int            @default(1)
+  currency        String         @default("TZS")
+  notes           String?
+  lastUpdated     DateTime       @default(now())
+  createdAt       DateTime       @default(now())
+}
+
+model NotificationSettings {
+  id                   String   @id @default(cuid())
+  lowStockAlerts       Boolean  @default(true)
+  overdueDebtAlerts    Boolean  @default(true)
+  overdueInvoiceAlerts Boolean  @default(true)
+  budgetAlerts         Boolean  @default(true)
+  weeklyReports        Boolean  @default(true)
+  weeklyReportDay      Int      @default(1)
+  weeklyReportHour     Int      @default(8)
+  telegramEnabled      Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model InventoryCategory {
+  id           String   @id @default(cuid())
+  name         String   @unique
+  abbreviation String   @unique
+  color        String   @default("#6C63FF")
+  createdAt    DateTime @default(now())
+}
+
+model InventoryUnit {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model BusinessSettings {
+  id            String   @id @default(cuid())
+  name          String   @default("My Business")
+  tagline       String?
+  address       String?
+  city          String?
+  country       String   @default("Tanzania")
+  phone         String?
+  email         String?
+  website       String?
+  tinNumber     String?
+  vrn           String?
+  bankName      String?
+  bankAccount   String?
+  bankBranch    String?
+  currency      String   @default("TZS")
+  logoUrl       String?
+  invoiceNotes  String?  @default("Thank you for your business!")
+  invoiceFooter String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  userName  String   @default("System")
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+}
+
+model CurrencyRate {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  symbol    String
+  rateToTZS Float
+  updatedAt DateTime @default(now())
+}
+
+model UserSession {
+  id        String    @id @default(cuid())
+  userId    String
+  user      StaffUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String    @unique
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ── Messaging Models ───────────────────────────────────────────────────────────
+
+model Message {
+  id        String     @id @default(cuid())
+  fromUserId String
+  toUserId   String?
+  content    String
+  iv         String
+  fileUrl    String?
+  fileName   String?
+  fileType   String?
+  isGroup    Boolean    @default(false)
+  read       Boolean    @default(false)
+  readAt     DateTime?
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  fromUser  StaffUser  @relation("SentMessages",     fields: [fromUserId], references: [id])
+  toUser    StaffUser? @relation("ReceivedMessages", fields: [toUserId],   references: [id])
+  reactions Reaction[]
+
+  @@index([fromUserId, toUserId])
+  @@index([toUserId, read])
+  @@index([isGroup, createdAt])
+}
+
+model Reaction {
+  id        String    @id @default(cuid())
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime  @default(now())
+
+  message   Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      StaffUser @relation(fields: [userId],    references: [id])
+
+  @@unique([messageId, userId, emoji])
+}
